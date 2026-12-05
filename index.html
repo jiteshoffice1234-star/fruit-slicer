@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Fruit Slicer</title>
+<meta name="theme-color" content="#1b1027">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle at 50% 30%,#3a1f55,#1b1027 70%);font-family:system-ui,-apple-system,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh}
+#hud{position:fixed;top:calc(10px + env(safe-area-inset-top));left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;color:#fff;font-size:22px;font-weight:800;pointer-events:none}
+#pause{pointer-events:auto;background:#fff3;border:0;color:#fff;font-size:18px;border-radius:50%;width:40px;height:40px}
+.ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;background:rgba(0,0,0,.6)}
+.ov h1{font-size:44px;margin:0 0 8px}.hide{display:none!important}
+.btn{font-size:22px;padding:14px 36px;border:0;border-radius:30px;background:#ff5e3a;color:#fff;font-weight:800;margin:6px}
+.alt{background:#555;font-size:16px;padding:10px 24px}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="hud"><span id="score">0</span><span id="lives"></span><button id="pause" class="hide">⏸</button></div>
+<div id="menu" class="ov"><h1>🍉 Fruit Slicer</h1><p id="msg">Swipe to slice fruit. Don't drop any. Avoid the 💣!</p><p id="best"></p>
+<button class="btn" id="start">Play</button><button class="btn alt" id="snd"></button></div>
+<div id="paused" class="ov hide"><h1>Paused</h1><button class="btn" id="resume">Resume</button><button class="btn alt" id="quit">Quit</button></div>
+<script>
+const $=i=>document.getElementById(i),c=$('c'),x=c.getContext('2d');let W,H;
+function rs(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0)}rs();addEventListener('resize',rs);
+const FR=[['🍉','#ff4d6d'],['🍊','#ff9f1c'],['🍎','#e63946'],['🍋','#ffe066'],['🍍','#ffd166'],['🥝','#8ac926'],['🍑','#ffb4a2'],['🍇','#9d4edd'],['🍓','#ff006e']];
+let items=[],parts=[],trail=[],score=0,lives=3,run=false,paused=false,spT=0,last=0,best=+localStorage.fsBest||0,sound=localStorage.fsSnd!=='0',combo=0,comboTxt=null,shake=0,ac;
+function beep(f,d,t='sine',v=.15){if(!sound)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+const G=()=>H*.0009+.15;
+function spawn(){const n=1+Math.floor(Math.random()*Math.min(4,1+score/20));for(let i=0;i<n;i++){const bomb=score>3&&Math.random()<Math.min(.22,.06+score/400),f=FR[Math.random()*FR.length|0],g=G();
+const px=W*(.15+Math.random()*.7),tx=W*(.2+Math.random()*.6),peak=H*(.1+Math.random()*.3),vy=-Math.sqrt(2*g*(H+40-peak)),tt=-vy/g*2;
+items.push({x:px,y:H+40,vx:(tx-px)/tt,vy,r:Math.max(28,Math.min(W,H)*.07),e:bomb?'💣':f[0],col:f[1],bomb,rot:0,vr:(Math.random()-.5)*.15})}}
+function hud(){$('score').textContent=score;$('lives').textContent='❤️'.repeat(Math.max(0,lives))+'🖤'.repeat(Math.max(0,3-lives))}
+function end(){run=false;$('pause').classList.add('hide');if(score>best){best=score;localStorage.fsBest=best}$('msg').textContent='Game over! Score: '+score;$('best').textContent='Best: '+best;$('start').textContent='Play again';$('menu').classList.remove('hide')}
+function start(){items=[];parts=[];trail=[];score=0;lives=3;spT=0;combo=0;run=true;paused=false;hud();$('menu').classList.add('hide');$('paused').classList.add('hide');$('pause').classList.remove('hide');beep(600,.1)}
+function setPause(p){if(!run)return;paused=p;$('paused').classList.toggle('hide',!p)}
+$('start').onclick=start;$('resume').onclick=()=>setPause(false);$('quit').onclick=()=>{setPause(false);end()};$('pause').onclick=()=>setPause(true);
+function st(){$('snd').textContent=sound?'🔊 Sound on':'🔇 Sound off'}st();$('snd').onclick=()=>{sound=!sound;localStorage.fsSnd=sound?1:0;st()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)setPause(true)});$('best').textContent=best?'Best: '+best:'';
+function sd(px,py,a,b){const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;let t=l?((px-a.x)*dx+(py-a.y)*dy)/l:0;t=Math.max(0,Math.min(1,t));return Math.hypot(px-a.x-t*dx,py-a.y-t*dy)}
+function pp(X,Y,col,s){return{x:X,y:Y,vx:(Math.random()-.5)*s*2,vy:(Math.random()-.5)*s*2,col,life:40+Math.random()*20,sz:2+Math.random()*4}}
+function slice(a,b){for(const it of items){if(it.cut||sd(it.x,it.y,a,b)>it.r)continue;it.cut=true;
+if(it.bomb){beep(80,.6,'square',.25);shake=25;for(let i=0;i<40;i++)parts.push(pp(it.x,it.y,'#ffb703',8));lives=0;hud();end();return}
+score++;combo++;beep(500+Math.random()*300,.12,'triangle');const an=Math.atan2(b.y-a.y,b.x-a.x);
+for(const s of[-1,1])parts.push({half:s,e:it.e,x:it.x,y:it.y,vx:it.vx+Math.cos(an+s*Math.PI/2)*3,vy:it.vy-2,r:it.r,rot:an,vr:s*.08,life:80});
+for(let i=0;i<14;i++)parts.push(pp(it.x,it.y,it.col,6));hud()}}
+function endStroke(){if(combo>=3){score+=combo-2;comboTxt={t:combo+'x COMBO +'+(combo-2),life:50};beep(900,.25,'triangle');hud()}combo=0}
+let down=false;const pt=e=>({x:e.clientX,y:e.clientY,t:performance.now()});
+c.addEventListener('pointerdown',e=>{down=true;combo=0;trail=[pt(e)];try{c.setPointerCapture(e.pointerId)}catch(_){}});
+const up=()=>{if(down){down=false;endStroke()}};addEventListener('pointerup',up);addEventListener('pointercancel',up);
+c.addEventListener('pointermove',e=>{if(!down)return;for(const ev of(e.getCoalescedEvents?e.getCoalescedEvents():[e])){const p=pt(ev),q=trail[trail.length-1];trail.push(p);if(q&&run&&!paused)slice(q,p)}});
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(3,(now-(last||now))/16.67);last=now;if(paused)return;const g=G();
+x.save();x.clearRect(0,0,W,H);if(shake>.5){x.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.85}
+if(run){spT-=dt;if(spT<=0){spawn();spT=Math.max(35,95-score*1.2)}}
+x.textAlign='center';x.textBaseline='middle';
+for(const it of items){it.x+=it.vx*dt;it.y+=it.vy*dt;it.vy+=g*dt;it.rot+=it.vr*dt;if(it.cut)continue;
+x.save();x.translate(it.x,it.y);x.rotate(it.rot);x.font=it.r*1.6+'px serif';x.fillText(it.e,0,0);x.restore();
+if(it.y>H+60&&it.vy>0){it.cut=true;if(!it.bomb&&run)lose()}}
+items=items.filter(i=>!i.cut&&!(i.y>H+80&&i.vy>0));
+for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=g*dt;p.life-=dt;x.globalAlpha=Math.max(0,Math.min(1,p.life/30));
+if(p.half){p.rot+=p.vr*dt;x.save();x.translate(p.x,p.y);x.rotate(p.rot);x.beginPath();x.rect(-p.r*1.2,p.half<0?-p.r*1.2:0,p.r*2.4,p.r*1.2);x.clip();x.rotate(-p.rot);x.font=p.r*1.6+'px serif';x.fillText(p.e,0,0);x.restore()}
+else{x.fillStyle=p.col;x.beginPath();x.arc(p.x,p.y,p.sz,0,7);x.fill()}}
+x.globalAlpha=1;parts=parts.filter(p=>p.life>0&&p.y<H+100);
+const tn=performance.now();trail=trail.filter(p=>tn-p.t<120);if(trail.length>1){x.lineCap='round';x.lineJoin='round';
+for(let i=1;i<trail.length;i++){x.strokeStyle='rgba(255,255,255,'+(i/trail.length)+')';x.lineWidth=2+6*i/trail.length;x.beginPath();x.moveTo(trail[i-1].x,trail[i-1].y);x.lineTo(trail[i].x,trail[i].y);x.stroke()}}
+if(comboTxt){comboTxt.life-=dt;x.globalAlpha=Math.max(0,comboTxt.life/50);x.fillStyle='#ffd84a';x.font='900 36px system-ui';x.fillText(comboTxt.t,W/2,H*.3);x.globalAlpha=1;if(comboTxt.life<=0)comboTxt=null}
+x.restore()}
+function lose(){lives--;beep(120,.3,'sawtooth');shake=10;hud();if(lives<=0)end()}
+hud();requestAnimationFrame(loop);
+if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script></body></html>
